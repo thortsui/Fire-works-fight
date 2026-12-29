@@ -1,0 +1,26 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#888}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"../../vendor/three/three.module.min.js","three/addons/":"../../vendor/three/addons/"}}</script>
+<canvas id="o" width="1024" height="1024"></canvas>
+<script type="module">
+// 遊戲圖標與造型頭像：用遊戲裡的人物模型拍。draw(是否留安全邊) 畫圖標到 #o；skin(i) 回傳造型頭像
+import * as T from 'three'; import { loadAll } from '../../js/view_assets.js'; import { Human } from '../../js/view_actors.js'; import { Fx } from '../../js/fx.js'; import { SKINS } from '../../js/config.js';
+const N = 1024, PI = Math.PI, r = new T.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.15; await loadAll();
+const sc = new T.Scene(), L = (c, i, x, y, z) => { const l = new T.DirectionalLight(c, i); l.position.set(x, y, z); sc.add(l); }; sc.add(new T.HemisphereLight('#fff3dc', '#a03018', 1.7)); L('#fff1d6', 2.6, 2, 3, 4); L('#ffb050', 2.4, -4, 2, -2); L('#ff6a30', 2, 4, 1, -3);
+const map = { userData: { water: { material: { uniforms: { at: { value: [] }, col: { value: [] } } } } } }, fx = new Fx(sc, map);
+/** 一個人拿著煙火筒，畫成透明背景 */
+function person(skin, w, h, v, act = 'idle') {
+  const o = new Human(skin), a = { id: 0, team: 0, act, actT: act === 'windup' ? .3 : 0, vx: 0, vz: 0, yaw: v.yaw }; o.a = a; o.group.rotation.y = v.yaw; o.color(v.rim || '#ffcf80'); o.t = v.t || 0; for (let i = 0; i < 12; i++) o.update(.05, a); o.grip(); sc.add(o.group);
+  fx.tube.begin(); const u = o.tube, m = new T.Matrix4().compose(o.hand, new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), u), new T.Vector3(1.15, 1.15, 1.15)); if (v.band) fx.tube.put(m, new T.Color(v.band)); fx.tube.end();
+  const c = new T.PerspectiveCamera(v.fov, w / h, .1, 50); c.position.set(0, v.cy, v.d); c.lookAt(v.lx || 0, v.ly, 0); r.setPixelRatio(1); r.setSize(w, h); r.render(sc, c); const k = document.createElement('canvas'); k.width = w; k.height = h; k.getContext('2d').drawImage(r.domElement, 0, 0); sc.remove(o.group); o.dispose(); return k;
+}
+const o = document.getElementById('o'), x = o.getContext('2d'), M = N / 2, circ = (R, f) => { x.beginPath(); x.arc(M, M, R, 0, 7); x.fillStyle = f; x.fill(); }, rad = (a, b, R = 760, cy = M) => { const q = x.createRadialGradient(M, cy, 0, M, cy, R); q.addColorStop(0, a); q.addColorStop(1, b); return q; };
+/** 一朵煙火：放射的光點，越外面越亮 */
+function burst(cx, cy, R, c, n = 18) { x.save(); x.globalCompositeOperation = 'lighter'; for (let i = 0; i < n; i++) { const a = i / n * PI * 2 + .1, q = i % 2 ? 1 : .72; for (let j = 2; j < 9; j++) { const d = R * q * j / 8, s = R * (.012 + .0062 * j); x.globalAlpha = .3 + .7 * j / 8; x.fillStyle = j === 8 ? '#fff3c8' : c; x.beginPath(); x.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, s, 0, 7); x.fill(); } } x.restore(); }
+window.draw = safe => {
+  const k = safe ? .84 : 1; x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, N, N); x.fillStyle = rad('#d8301c', '#8f120f'); x.fillRect(0, 0, N, N); x.setTransform(k, 0, 0, k, M * (1 - k), M * (1 - k)); circ(470, '#ffcf5a'); circ(438, '#b71f16'); circ(420, rad('#4a1c5e', '#140a30', 460));
+  x.save(); x.beginPath(); x.arc(M, M, 420, 0, 7); x.clip(); burst(300, 330, 205, '#ff4030'); burst(770, 300, 190, '#4a9aff'); burst(545, 170, 130, '#ffc23c', 14); burst(850, 560, 110, '#ffc23c', 12); burst(170, 590, 110, '#ffc23c', 12); x.restore();
+  const im = person('lion_drum', 1024, 1024, { yaw: -.42, fov: 22, d: 3.5, cy: 1.0, ly: .93, lx: .0, band: '#ffd24a' }); x.save(); x.beginPath(); x.rect(0, 0, N, M); x.arc(M, M, 438, 0, PI); x.clip(); x.shadowColor = 'rgba(20,0,10,.7)'; x.shadowBlur = 36; x.shadowOffsetY = 12; x.drawImage(im, 40, 78, 944, 944); x.restore(); x.setTransform(1, 0, 0, 1, 0, 0);
+};
+window.skin = i => { const w = 336, h = 400, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), b = g.createLinearGradient(0, 0, 0, h); b.addColorStop(0, '#3a1650'); b.addColorStop(.55, '#a02a30'); b.addColorStop(1, '#f0913a'); g.fillStyle = b; g.fillRect(0, 0, w, h); g.drawImage(person(SKINS[i], w * 2, h * 2, { yaw: .3, fov: 12.6, d: 5.55, cy: 1.1, ly: 1.03 }), 0, 0, w, h); return c.toDataURL('image/webp', .88); };
+window.ready = true;
+</script>

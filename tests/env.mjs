@@ -1,0 +1,16 @@
+// 瀏覽器測試的共用環境：小伺服器＋無頭 Chromium。playwright 裝在全域；裝在別的地方就用 PW=<資料夾>。
+// open({ w, h, fake, query, gpu })：fake＝用 tests/fake_view.js 代替真畫面。回傳 { p 頁面, c 環境, errs, done() }
+import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import { fileURLToPath } from 'node:url'; import { createRequire } from 'node:module'; import { execSync } from 'node:child_process';
+const PW = process.env.PW || path.join(execSync('npm root -g').toString().trim(), 'playwright'), { chromium } = createRequire(path.join(PW, 'x.js'))('playwright-core');
+export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), shots = process.env.SHOTS || path.join(os.tmpdir(), 'fireworks-fight-shots'); fs.mkdirSync(shots, { recursive: true });
+const TYPE = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.mp3': 'audio/mpeg', '.webmanifest': 'application/manifest+json', '.wasm': 'application/wasm', '.json': 'application/json' };
+const srv = http.createServer((q, r) => { let u = decodeURIComponent(new URL(q.url, 'http://x').pathname); if (u.endsWith('/')) u += 'index.html'; const f = path.join(root, u); if (!f.startsWith(root) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': TYPE[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-store' }); fs.createReadStream(f).pipe(r); }); await new Promise(r => srv.listen(0, '127.0.0.1', r));
+export const url = `http://127.0.0.1:${srv.address().port}/`; const B = await chromium.launch({ args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] });
+export const wait = ms => new Promise(r => setTimeout(r, ms));
+export async function open({ w = 844, h = 390, fake = true, query = '', init, touch = true } = {}) {
+  const c = await B.newContext({ viewport: { width: w, height: h }, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1 }), p = await c.newPage(), errs = [], miss = [];
+  p.on('pageerror', e => errs.push('錯誤 ' + e.message)); p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push(m.text()); }); p.on('response', r => { if (r.status() === 404) miss.push(new URL(r.url()).pathname); });
+  if (fake) await p.route('**/js/view.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export { View } from "../tests/fake_view.js";' })); await p.addInitScript(() => { window.FW_TEST = {}; }); if (init) await p.addInitScript(init);
+  await p.goto(url + '?debug' + query); await p.waitForFunction('window.fw?.ready', null, { timeout: 60000 }); return { p, c, errs, miss, shot: n => p.screenshot({ path: path.join(shots, n + '.png') }), done: async () => { await c.close(); return errs; } };
+}
+export async function finish(name, fails) { await B.close(); srv.close(); for (const f of fails) console.log('✗', f); console.log(fails.length ? `${name}：${fails.length} 個失敗` : `${name}：全部通過`); process.exit(fails.length ? 1 : 0); }
