@@ -64,6 +64,8 @@ const input = new Input({ zone: $('zone'), stick: $('stick'), knob: $('knob'), l
     s.skill(A.i, y ?? (A.i === 1 ? face : undefined)); if (y !== undefined) face = y; hud.press(A.i); if (A.i === 0 && canAct(a.act)) snd.play('throw', .6); navigator.vibrate?.(12);
   } } });
 function deny(i, t) { hud.deny(i); hud.say(t); snd.play('no', .5); }
+/** 系統訊息：遊戲中和其他提示共用畫面中間那一格，才不會疊在排名、強化上；其他畫面用上方的小條 */
+function note(t, sub = '') { if (mode === 'game') hud.say(t, sub, true); else ui.toast(sub ? t + '：' + sub : t); }
 /** 拖曳方向以鏡頭為準換成世界方向 */
 const aimYaw = A => view.camYaw - Math.atan2(A.dx, -A.dy);
 /** 瞄準線現在指哪裡：拖曳的方向；沒拖就是放開後會發生的事（煙火朝最近的敵人，箱子朝正前方） */
@@ -75,8 +77,8 @@ function sendInput() { const i = input.read(), l = Math.min(1, Math.hypot(i.x, i
 function make(name, offline, match) {
   const o = { name, skin }; if (match) Object.assign(o, { match, secret, slotPrefix: T?.slotPrefix }); if (offline) o.offline = true; else if (T?.transport) o.transport = T.transport;
   const x = createSession(o), my = f => (...a) => { if (s === x) f(...a); };
-  x.on('change', my(refresh)); x.on('phase', my(phase)); x.on('event', my(event)); x.on('migrate', my(m => { mig = m.state === 'waiting' || m.state === 'chosen' ? m : null; ui.migrate(m, nameOf, x.me); gate(); if (m.state === 'resumed' && m.newHostId) ui.toast(m.newHostId === x.me ? '你是新的房主' : '新房主：' + nameOf(m.newHostId)); }));
-  x.on('seek', my(seeking)); x.on('error', my(e => ui.toast(e.msg || e.message || '發生錯誤'))); x.on('end', my(e => { s = null; mig = null; ui.migrate(null); ui.ask(false); if (['left', 'kicked'].includes(e.why)) act.clearLink(); home(); if (e.why !== 'left') ui.err(e.msg); })); return x;
+  x.on('change', my(refresh)); x.on('phase', my(phase)); x.on('event', my(event)); x.on('migrate', my(m => { mig = m.state === 'waiting' || m.state === 'chosen' ? m : null; ui.migrate(m, nameOf, x.me); gate(); if (m.state === 'resumed' && m.newHostId) m.newHostId === x.me ? note('你是新的房主') : note('新房主', nameOf(m.newHostId)); }));
+  x.on('seek', my(seeking)); x.on('error', my(e => note(e.msg || e.message || '發生錯誤'))); x.on('end', my(e => { s = null; mig = null; ui.migrate(null); ui.ask(false); if (['left', 'kicked'].includes(e.why)) act.clearLink(); home(); if (e.why !== 'left') ui.err(e.msg); })); return x;
 }
 const playing = () => !!s && !mig && ['countdown', 'play'].includes(room()?.phase) && !!mine() && mine().act !== 'dead';
 /** 能不能操作。被炸倒、換房主、換畫面時關掉，搖桿、視角、瞄準一起歸零 */
@@ -110,7 +112,7 @@ function event(e) {
 }
 
 /** 進入最後 30 秒：提示一次加音效。太晚才加入、或剛從背景回來就不提示 */
-function rush(left) { const on = left <= GAME.rush; if (on && !rushed && left > GAME.rush - 3) { if ($('toast').classList.contains('on')) return; /* 等「新房主」之類的訊息收掉再說，免得疊在一起 */ hud.say(`最後 ${GAME.rush} 秒！`, '冷卻減半', true); snd.play('go'); } rushed = on || rushed && left < GAME.rush + 5; }
+function rush(left) { const on = left <= GAME.rush; if (on && !rushed && left > GAME.rush - 3) { if (hud.busy()) return; /* 等「新房主」之類的訊息收掉再說，免得疊在一起 */ hud.say(`最後 ${GAME.rush} 秒！`, '冷卻減半', true); snd.play('go'); } rushed = on || rushed && left < GAME.rush + 5; }
 let last = performance.now(), perfT = 0, sumMs = 0, nMs = 0;
 function loop(now) {
   requestAnimationFrame(loop); const ms = Math.max(0, now - last); last = now; if (document.hidden) return; const dt = Math.min(.05, ms / 1000); view.measure?.(ms); if (ms < 500) { sumMs += ms; nMs++; } if ((perfT += dt) > 1 && nMs) { perfT = 0; s?.reportPerf({ frameMs: sumMs / nMs }); sumMs = nMs = 0; }

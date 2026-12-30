@@ -1,6 +1,6 @@
 // 最後 30 秒的提示：5 種尺寸 × 兩種模式，名字、擊倒訊息、強化都放到最滿，檢查提示有沒有和別的字或按鈕重疊並拍圖；再用手指連點，看是不是真的每 0.75 秒一發。REAL=1 用真畫面。node tests/rush.mjs
 import { open, finish, wait, shots } from './env.mjs'; const fails = [], ok = (v, t, x = '') => { console.log(v ? '  通過' : '✗ 失敗', t, v ? '' : x); if (!v) fails.push(t + ' ' + x); }, real = !!process.env.REAL;
-for (const [w, h] of [[320, 568], [568, 320], [390, 844], [844, 390], [1280, 800]]) {
+const one = async ([w, h]) => {
   const d = await open({ w, h, fake: !real }), { p } = d; try {
     for (const mode of ['team', 'ffa']) {
       const T = `${w}x${h} ${mode === 'ffa' ? '自由' : '兩隊'}`; await p.evaluate(m => fw.act.solo({ mode: m, bots: 9, team: 1 }), mode); await p.waitForFunction(() => fw.s?.room?.phase === 'play', null, { timeout: 15000 }); await wait(900);
@@ -13,5 +13,7 @@ for (const [w, h] of [[320, 568], [568, 320], [390, 844], [844, 390], [1280, 800
     }
     await p.evaluate(() => fw.guide.show()); await wait(300); for (let i = 0; i < 2; i++) { await p.tap('#gnext'); await wait(700); } const cut = await p.evaluate(() => { const g = document.querySelectorAll('.gpage')[2]; return g.scrollHeight - g.clientHeight; }); console.log(`  ${w}x${h} 玩法「兩個技能」${cut > 1 ? '要捲動 ' + cut + ' 像素' : '一頁放得下'}`); await d.shot(`玩法技能_${w}x${h}${real ? '_real' : ''}`);
   } catch (e) { fails.push(`${w}x${h} ` + e.stack.slice(0, 500)); await d.shot('失敗_' + w); } fails.push(...(await d.done()).map(e => `${w}x${h} 主控台 ` + e));
-}
+};
+// 一次兩個：同時開太多真畫面會拖慢，連點的秒數就不準
+const jobs = [[320, 568], [568, 320], [390, 844], [844, 390], [1280, 800]]; await Promise.all([0, 1].map(async () => { for (let j; j = jobs.shift();) await one(j); }));
 console.log('圖在', shots); await finish('最後 30 秒測試', fails);
