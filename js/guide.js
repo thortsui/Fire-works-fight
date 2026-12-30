@@ -16,7 +16,7 @@ export class Guide {
     this.act = act; this.open = false; this.page = 0; const P = this.pages = [], m = GAME.time, add = (t, ...l) => { const s = el('section', 'gpage'), u = el('ul', 'glist'); s.setAttribute('aria-label', t); u.append(...l.filter(e => e.tagName === 'LI')); s.append(el('h3', '', t), u, ...l.filter(e => e.tagName !== 'LI')); P.push(s); };
     add('誰會贏？', line(PIC.team, '兩隊對戰', `紅隊打藍隊，${m} 秒內全隊炸倒最多人的贏`), line(PIC.ffa, '自由對戰', `每個人都是敵人，${m} 秒內炸倒最多人的贏`), line(PIC.up, `被炸倒，${HUMAN.dead} 秒後復活`, `剛復活 ${HUMAN.safe} 秒炸不到，自己一出手就沒了`));
     add('怎麼操作？', line(PIC.stick, '左手推搖桿', '走路；過河要走中間的橋'), line(PIC.swipe, '滑中間的畫面', '轉視角'), line(PIC.tap, '右手點一下按鈕', '自動瞄最近的敵人'), line(PIC.aim, '右手按住拖曳', '自己瞄準，放開才施放；拖到「取消」就不放'), el('p', 'gkey', '電腦：WASD 走路、滑鼠拖曳轉視角、J 放煙火、K 放箱子（按住再按方向鍵可瞄準）'));
-    add('兩個技能', line(ICON.fire, '放煙火', `直直飛 ${ROCKET.range} 公尺，碰到人就爆炸，範圍內的敵人都會倒。${ROCKET.cool} 秒一發`), line(ICON.box, '放箱子', `擋一發煙火，躲後面沒事。${BOX.cool} 秒一次，場上只能有一個；橋上也能放`));
+    add('兩個技能', line(ICON.fire, '放煙火', `直直飛 ${ROCKET.range} 公尺，碰到人就爆炸，範圍內的敵人都會倒。${ROCKET.cool} 秒一發`), line(ICON.box, '放箱子', `擋一發煙火，躲後面沒事。${BOX.cool} 秒一次，場上只能有一個；橋上也能放`), line(PIC.fast, `最後 ${GAME.rush} 秒`, `冷卻減半：煙火 ${ROCKET.cool * GAME.rushCool} 秒一發，箱子 ${BOX.cool * GAME.rushCool} 秒一次`));
     add('撿紅包變強', line(PIC.big, '煙火變大顆', '爆炸範圍也變 2 倍'), line(PIC.fast, '兩倍快', '發射和飛行都快 2 倍'), line(PIC.triple, '並排三顆', '一次放三顆'), line(PIC.gift, `隨機一種，${GIFT.time} 秒`, '撿到新的就換掉舊的'));
     this.track = $('gtrack'); this.track.append(...P); this.dots = P.map(() => { const b = el('i'); $('gdots').append(b); return b; });
     const on = (i, f) => $(i).addEventListener('click', () => { act.click(); f(); }); on('gclose', () => this.shut());

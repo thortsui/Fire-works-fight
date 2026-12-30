@@ -1,7 +1,7 @@
 // NPC 的腦袋：純邏輯，只在房主執行，每個模擬步呼叫一次 botThink()。難度只有一種（普通），數值在 config.js 的 BOT。
 // 只用真人看得到的東西：人的位置和動作、飛行中的煙火、箱子、地上的紅包、自己的冷卻。操作也和真人一樣只有 sim.input() 和 sim.skill()。
 // 記憶 mem 不進快照：換房主後新房主用空的記憶接著想。
-import { ARENA, HUMAN, ROCKET, BOT, GIFT } from './config.js';
+import { ARENA, HUMAN, ROCKET, BOT, GIFT, coolRate } from './config.js';
 import { DT, wrap, foes, isClear, blocked, boxSpot, rocketSpeed } from './sim.js';
 
 const hyp = Math.hypot, rnd = (a, b) => a + Math.random() * (b - a), chance = p => Math.random() < p, bell = s => (Math.random() + Math.random() + Math.random() - 1.5) * s, yawTo = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
@@ -38,6 +38,7 @@ function dodge(s, a, m) {
 }
 
 function decide(sim, s, a, m) {
+  const quick = coolRate(s.left);   // 最後 30 秒冷卻減半，等待的時間也同比例縮短
   const L = s.actors.filter(o => o.act !== 'dead' && foes(a, o)); let t = null, d = 1e9; for (const o of L) { const e = hyp(o.x - a.x, o.z - a.z) + (o.safe > .4 ? 8 : 0) + (o.id === m.last ? -1.5 : 0); if (e < d) { d = e; t = o; } } m.last = t?.id; d = t ? hyp(t.x - a.x, t.z - a.z) : 1e9;
   // 每隔幾秒換個心情：想守在哪裡、要不要過橋、想不想撿紅包
   if ((m.mood -= BOT.think) <= 0 || !m.goal) { m.mood = rnd(2, 5); m.gift = chance(BOT.gift); m.pref = rnd(...BOT.range); const over = chance(BOT.cross), z = (over ? -1 : 1) * side(a.z) * rnd(5, 13); m.goal = { x: rnd(-ARENA.hx + 1.5, ARENA.hx - 1.5), z }; m.turn = chance(.5) ? 1 : -1; }
@@ -45,7 +46,7 @@ function decide(sim, s, a, m) {
   if (g && g[0] < BOT.giftFar && !(a.buff && a.buffT > 5)) to = g[1];
   else if (t && d < m.pref + 4 && side(t.z) === side(a.z)) {   // 同一岸：保持距離繞著走
     const y = yawTo(a, t) + (d < m.pref - 1 ? Math.PI + m.turn * .6 : m.turn * 1.5); to = { x: a.x + Math.sin(y) * 4, z: a.z + Math.cos(y) * 4 }; if (side(to.z) !== side(a.z) || Math.abs(to.z) < ARENA.river + .6) to.z = side(a.z) * (ARENA.river + 1.2);
-  } else if (t && a.cd[0] > .5 && d < 15) {   // 冷卻時躲到最近的箱子後面
+  } else if (t && a.cd[0] > .5 * quick && d < 15) {   // 冷卻時躲到最近的箱子後面
     if (m.hide === undefined || m.t > m.hide.until) m.hide = { until: m.t + 2.5, on: chance(.5) }; if (m.hide.on) { let b = null, e = 6; for (const o of ARENA.blocks) { const l = hyp(o.x - a.x, o.z - a.z); if (l < e && side(o.z) === side(a.z)) { e = l; b = o; } } if (b) { const y = yawTo(t, b), p = { x: b.x + Math.sin(y) * 1.7, z: b.z + Math.cos(y) * 1.7 }; if (open(s, p.x, p.z)) to = p; } }
   }
   if (hyp(to.x - a.x, to.z - a.z) < .5) { sp = 0; if (to === m.goal) m.mood = Math.min(m.mood, .6); }
@@ -54,7 +55,7 @@ function decide(sim, s, a, m) {
   if (m.sp < .3 || hyp(a.x - m.x, a.z - m.z) > .3) { m.x = a.x; m.z = a.z; m.still = m.t; } const jam = m.t - m.still > .6; if (jam) { m.still = m.t; m.free = m.t + .6; m.esc = rnd(-Math.PI, Math.PI); m.around = 0; m.mood = Math.min(m.mood, 1); }
   if (m.t < m.free) { m.go = steer(s, a, m, m.esc); m.sp = 1; }
   if (a.act === 'windup') return;
-  if (a.cd[0] > 0) m.cool = true; else if (m.cool) { m.cool = false; m.ready = m.t + rnd(...BOT.wait); }
+  if (a.cd[0] > 0) m.cool = true; else if (m.cool) { m.cool = false; m.ready = m.t + rnd(...BOT.wait) * quick; }
   if (a.cd[0] <= 0 && m.t >= m.ready) {
     const wall = s.boxes.find(b => hyp(b.x - a.x, b.z - a.z) < 2.6 && Math.abs(wrap(yawTo(a, b) - yawTo(a, w))) < .7); if ((jam || onBridge(a)) && wall) { sim.skill(a.id, 0, yawTo(a, wall)); return; }
     if (t && a.safe <= .3 && d < Math.min(BOT.see, ROCKET.range)) {
@@ -62,5 +63,5 @@ function decide(sim, s, a, m) {
       else if (chance(.04)) sim.skill(a.id, 0, yawTo(a, p) + bell(.5));
     }
   }
-  if (t && a.cd[1] <= 0 && a.act !== 'windup' && m.t > m.boxAt && d > 4 && d < 14 && a.safe <= 0) { m.boxAt = m.t + rnd(4, 9); const y = yawTo(a, t) + bell(.3); if (chance(BOT.box) && !(onBridge(a) && chance(.7)) && boxSpot(s, a, y).ok) sim.skill(a.id, 1, y); }
+  if (t && a.cd[1] <= 0 && a.act !== 'windup' && m.t > m.boxAt && d > 4 && d < 14 && a.safe <= 0) { m.boxAt = m.t + rnd(4, 9) * quick; const y = yawTo(a, t) + bell(.3); if (chance(BOT.box) && !(onBridge(a) && chance(.7)) && boxSpot(s, a, y).ok) sim.skill(a.id, 1, y); }
 }

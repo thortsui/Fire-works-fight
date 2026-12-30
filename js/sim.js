@@ -1,6 +1,6 @@
 // 遊戲規則：純邏輯，不碰 DOM、three.js、時間與網路。只在房主執行；訪客只用 walk() 預測自己。
 // state 是單純的物件，dump() 可以轉 JSON，pack()/unpack() 是網路用的精簡格式；兩種都能接續（換房主）。
-import { ARENA, GAME, HUMAN, ROCKET, BOX, GIFT, BUFFS, giftEvery, giftMax, colorOf, groundY } from './config.js';
+import { ARENA, GAME, HUMAN, ROCKET, BOX, GIFT, BUFFS, giftEvery, giftMax, coolRate, colorOf, groundY } from './config.js';
 
 export const DT = 1 / GAME.tick;
 export const ACTS = ['idle', 'run', 'windup', 'fire', 'place', 'dead'];
@@ -119,13 +119,14 @@ export class Sim {
   }
   /** 斷線的人原地不動 */
   halt(id) { const a = this.actor(id); if (a) a.mx = a.mz = 0; }
-  /** 使用技能：0 放煙火、1 放箱子。yaw 不給：煙火自動瞄最近的敵人（射程內沒有就朝面向），箱子放正前方。不能用就回傳 false。冷卻從按下開始算 */
+  /** 使用技能：0 放煙火、1 放箱子。yaw 不給：煙火自動瞄最近的敵人（射程內沒有就朝面向），箱子放正前方。不能用就回傳 false。冷卻從按下開始算，最後 30 秒減半；
+   *  0.75 秒不是整數步，差半步以內就先放、差額加到下一次，平均才會剛好 0.75 秒一發 */
   skill(id, i, yaw) {
-    const s = this.s, a = this.actor(id); if (!a || s.phase !== 'play' || !canAct(a.act) || (i !== 0 && i !== 1) || a.cd[i] > 0) return false; const given = Number.isFinite(yaw); let y = given ? wrap(yaw) : a.yaw;
+    const s = this.s, a = this.actor(id); if (!a || s.phase !== 'play' || !canAct(a.act) || (i !== 0 && i !== 1) || a.cd[i] > DT / 2 + .001) return false; const given = Number.isFinite(yaw); let y = given ? wrap(yaw) : a.yaw;
     if (i === 1) {
       const b = boxSpot(s, a, y); if (!b.ok) return false; s.boxes = s.boxes.filter(o => o.owner !== id); s.boxes.push({ id: this.id(), owner: id, team: a.team, ci: a.ci, x: b.x, z: b.z, yaw: b.yaw, hx: BOX.hx, hz: BOX.hz });
-      a.cd[1] = BOX.cool; a.act = 'place'; this.emit('boxput', { x: b.x, z: b.z, by: id });
-    } else { a.tgt = 0; if (!given) { const f = nearestFoe(s.actors, a); if (f) { a.tgt = f.id; y = Math.atan2(f.x - a.x, f.z - a.z); } } a.cd[0] = ROCKET.cool; a.load = a.buff; a.act = 'windup'; }
+      a.cd[1] += BOX.cool * coolRate(s.left); a.act = 'place'; this.emit('boxput', { x: b.x, z: b.z, by: id });
+    } else { a.tgt = 0; if (!given) { const f = nearestFoe(s.actors, a); if (f) { a.tgt = f.id; y = Math.atan2(f.x - a.x, f.z - a.z); } } a.cd[0] += ROCKET.cool * coolRate(s.left); a.load = a.buff; a.act = 'windup'; }
     a.yaw = a.ayaw = wrap(y); a.actT = 0; a.safe = 0; return true;
   }
 
@@ -142,7 +143,8 @@ export class Sim {
     const s = this.s, dt = DT; s.t += 1000 / GAME.tick; if (s.phase === 'end') return;
     if (s.phase === 'countdown') { s.pre -= dt; if (s.pre <= 1e-6) { s.pre = 0; s.phase = 'play'; } return; }
     for (const a of s.actors) this.act(a, dt); this.fly(dt); this.gifts(dt);
-    s.left = max(0, s.left - dt); if (s.left <= 1e-6) { s.left = 0; this.finish(this.leader()); }
+    const k = coolRate(s.left); s.left = max(0, s.left - dt); if (coolRate(s.left) < k) for (const a of s.actors) a.cd = a.cd.map(c => c * GAME.rushCool);   // 進入最後 30 秒：正在跑的冷卻也砍半
+    if (s.left <= 1e-6) { s.left = 0; this.finish(this.leader()); }
   }
   act(a, dt) {
     const s = this.s, go = n => { a.act = n; a.actT = 0; }; a.cd[0] = max(0, a.cd[0] - dt); a.cd[1] = max(0, a.cd[1] - dt); if (a.buff && (a.buffT -= dt) <= 1e-6) { a.buff = ''; a.buffT = 0; }

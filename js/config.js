@@ -2,7 +2,7 @@
 // 所有可調的數值都在這裡。距離公尺、時間秒（NET、MATCH 是毫秒）。
 // 【定】＝使用者決定，不可自行更改；其餘是建議值，可以調。規則說明見 docs/遊戲規格.md
 
-export const VERSION = '2';            // 連線版本：協定或規則改了就加一，兩邊不同會請玩家重新整理
+export const VERSION = '3';            // 連線版本：協定或規則改了就加一，兩邊不同會請玩家重新整理
 
 /** 場地：河沿 x 軸，紅隊在 z<0，藍隊在 z>0。角色中心可走 |x|≤hx、|z|≤hz；|z|<river 是河，|x|≤bridge 是橋。
  *  blocks 是地圖上原本的箱子（打不壞）：x,z 是中心，hx,hz 是半寬，h 是高度。兩岸對稱，橋頭前後（|x|<4、|z|<9）淨空 */
@@ -34,18 +34,21 @@ export const colorOf = p => p && (p.team === 0 || p.team === 1) ? TEAM_COLORS[p.
 export const GAME = {
   tick: 30,          // 房主模擬頻率
   time: 100,         // 【定】一局 100 秒
+  rush: 30, rushCool: .5,   // 【定】剩最後 30 秒時，放煙火和放箱子的冷卻都砍半（所有人，含電腦玩家）
   countdown: 3,
   minPlayers: 2,
   maxPlayers: 20,    // 【定】含 NPC
   modes: ['team', 'ffa'],
 };
+/** 剩 left 秒時冷卻要乘多少。只看剩餘時間，不另存狀態，換房主、中途加入才不會錯；先取到毫秒，和快照的精度一致 */
+export const coolRate = left => Math.round(left * 1000) <= GAME.rush * 1000 ? GAME.rushCool : 1;
 export const HUMAN = {
   r: .4, speed: 5,
   dead: 3,           // 【定】復活要等幾秒
   safe: 2,           // 【定】復活後無敵幾秒，自己一出手就取消
 };
 export const ROCKET = {
-  cool: 1.5,         // 【定】幾秒一發（從按下開始算）
+  cool: 1.5,         // 【定】幾秒一發（從按下開始算）；最後 30 秒減半，見 GAME.rush
   windup: .5, fire: .2,   // 準備動畫、放出去之後的收招動作
   speed: 16, range: 24, boom: 2.5,   // 飛行速度、射程、爆炸半徑
   r: .3, wall: .12,  // 碰到人、碰到箱子時煙火自己的半徑
@@ -72,7 +75,7 @@ export const BOT = {
   think: .15,                   // 幾秒想一次（每個 NPC 錯開）
   see: 20,                      // 看得到多遠的敵人
   range: [5, 13],               // 想和敵人保持的距離
-  wait: [.5, 2.4],              // 冷卻好了之後再等幾秒才放
+  wait: [.5, 2.4],              // 冷卻好了之後再等幾秒才放；最後 30 秒和冷卻一樣減半
   miss: .2,  lead: [.1, .9],    // 瞄準的角度誤差（弧度）、提前量（1＝完全照對方現在的速度）
   dodge: .5, react: [.2, .5],   // 看到煙火飛來會閃的機率、反應時間
   gift: .75, giftFar: 11,       // 想撿紅包的機率、多遠以內才去撿

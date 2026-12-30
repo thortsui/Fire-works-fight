@@ -15,7 +15,7 @@ export class Hud {
     this.root = $('hud'); this.labels = new Map(); this.box = $('skills'); this.cdT = ['', '']; this.cn = null; this.feed = [];
     this.btn = SKILL.map(([i, n]) => { const b = el('button', 'k-' + i); b.type = 'button'; b.setAttribute('aria-label', n); b.innerHTML = `<div>${svg(ICON[i])}</div><i></i><span></span><b></b>`; b.children[2].textContent = n; this.box.append(b); return b; });
   }
-  show(v) { this.root.hidden = !v; if (v) return; $('role').textContent = $('count').textContent = ''; this.cn = this.rk = this.t = null; this.buff(null); this.fallen(null); this.feed = []; $('feed').replaceChildren(); this.aim(null); }
+  show(v) { this.root.hidden = !v; if (v) return; $('role').textContent = $('count').textContent = ''; this.cn = this.rk = this.t = null; this.sayT = 0; $('say').classList.remove('on'); this.buff(null); this.fallen(null); this.feed = []; $('feed').replaceChildren(); this.aim(null); }
   setMode(m) { this.mode = m; this.root.dataset.mode = m; $('rank').replaceChildren(); this.rk = null; }
   /** 自己身上的強化和剩餘時間 */
   buff(a) {
@@ -25,8 +25,11 @@ export class Hud {
   /** 自己被炸倒：3、2、1 後復活 */
   fallen(a) { const l = a ? Math.max(0, HUMAN.dead - a.actT) : 0, n = a ? Math.max(1, Math.ceil(l - .001)) : 0, e = $('rise'); if (n !== this.fl) { this.fl = n; e.hidden = !n; e.firstChild.textContent = n + ' 秒後復活'; this.box.classList.toggle('off', !!n); } if (n) e.lastChild.style.transform = `scaleX(${(l / HUMAN.dead).toFixed(3)})`; }
   tip(title, text) { const e = $('role'); e.textContent = ''; if (title) e.append(el('b', '', title), text); }
-  /** sub 是第二行的小字 */
-  say(t, sub = '') { const e = $('say'); e.textContent = t; if (sub) e.append(el('div', '', sub)); e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); }
+  /** sub 是第二行的小字。long＝重要提示：停久一點，2 秒內不被其他提示蓋掉（同一個位置只放一則，不會重疊） */
+  say(t, sub = '', long = false) { const now = performance.now(); if (!long && now < this.sayT) return; this.sayT = long ? now + 2000 : 0; const e = $('say'); e.classList.toggle('long', long); e.textContent = t; if (sub) e.append(el('div', '', sub)); e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); this.sayBox = long ? [e.offsetLeft - e.offsetWidth / 2, e.offsetTop - e.offsetHeight / 2, e.offsetLeft + e.offsetWidth / 2, e.offsetTop + e.offsetHeight / 2] : null; }
+  /** 重要提示出現時，會和它疊在一起的字先收起來（小螢幕的強化、擊倒訊息、名牌），2 秒後恢復 */
+  under(l, t, r, b) { const B = performance.now() < this.sayT && this.sayBox; return !!B && l < B[2] && r > B[0] && t < B[3] && b > B[1]; }
+  clear() { const on = performance.now() < this.sayT; if (!on && !this.hid) return; this.hid = on; for (const e of [$('buff'), ...$('feed').children]) { const r = e.getBoundingClientRect(); e.style.visibility = this.under(r.left, r.top, r.right, r.bottom) ? 'hidden' : ''; } }
   flash() { const e = $('flash'); e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); }
   count(v) { if (v === this.cn) return false; this.cn = v; const e = $('count'); e.textContent = v; e.classList.remove('pop'); if (v !== '') { void e.offsetWidth; e.classList.add('pop'); } return v !== ''; }
   /** 擊倒訊息：誰炸倒誰。最多 4 行，4 秒後消失 */
@@ -41,6 +44,7 @@ export class Hud {
   update(f, me, nameOf) {
     const t = clock(f.left); if (t !== this.t) { this.t = t; $('timer').firstChild.textContent = t; $('timer').classList.toggle('hot', f.left <= 10 && f.phase === 'play'); }
     const a = f.actors.find(a => a.id === me); this.buff(a); this.fallen(a?.act === 'dead' ? a : null); while (this.feed.length && this.feed[0].t < performance.now()) this.feed.shift().li.remove();
+    this.clear();
     if (a) for (let i = 0; i < 2; i++) { const c = a.cd[i], s = c > .05 ? c >= 1 ? '' + Math.ceil(c) : c.toFixed(1) : ''; if (s || this.cdT[i]) this.btn[i].style.setProperty('--k', 1 - Math.min(1, c / a.cdMax[i])); if (s !== this.cdT[i]) { this.cdT[i] = s; this.btn[i].lastChild.textContent = s; this.btn[i].classList.toggle('cool', !!s); } }
     if (f.mode === 'team') { for (const i of [0, 1]) { const e = $('s' + i), v = '' + f.score[i]; if (e.textContent !== v) { e.textContent = v; e.classList.remove('up'); if (v !== '0') { void e.offsetWidth; e.classList.add('up'); } } } return; }
     // 自由對戰：前三名，自己不在前三就再加一行
@@ -51,7 +55,7 @@ export class Hud {
   names(view, list, me, nameOf) {
     const seen = new Set(); for (const a of list) {
       let e = this.labels.get(a.id); if (!e) { e = { d: document.createElement('div'), nm: null, v: true }; $('labels').append(e.d); this.labels.set(a.id, e); } seen.add(a.id); const nm = nameOf(a.id), c = a.id === me ? 'me' : ''; if (e.nm !== nm) e.d.textContent = e.nm = nm; if (e.c !== c) e.d.className = e.c = c; if (e.col !== a.color) e.d.style.setProperty('--c', e.col = a.color);
-      const p = a.act === 'dead' ? null : view.project(a.x, a.y + 1.95, a.z), v = !!p; if (v !== e.v) { e.v = v; e.d.style.display = v ? '' : 'none'; } if (!v) continue; const s = Math.max(.7, Math.min(1.05, 12 / ((view.distTo?.(a.x, a.z) ?? 9) + 3))); e.d.style.transform = `translate(${p[0].toFixed(1)}px,${(p[1] - 22).toFixed(1)}px) translateX(-50%) scale(${s.toFixed(2)})`; e.d.style.opacity = a.safe > 0 ? .6 : 1;
+      const p = a.act === 'dead' ? null : view.project(a.x, a.y + 1.95, a.z), v = !!p; if (v !== e.v) { e.v = v; e.d.style.display = v ? '' : 'none'; } if (!v) continue; const half = this.hid ? e.d.offsetWidth * .55 : 0, cover = this.hid && this.under(p[0] - half, p[1] - 24, p[0] + half, p[1]); if (cover !== !!e.cover) { e.cover = cover; e.d.style.visibility = cover ? 'hidden' : ''; } const s = Math.max(.7, Math.min(1.05, 12 / ((view.distTo?.(a.x, a.z) ?? 9) + 3))); e.d.style.transform = `translate(${p[0].toFixed(1)}px,${(p[1] - 22).toFixed(1)}px) translateX(-50%) scale(${s.toFixed(2)})`; e.d.style.opacity = a.safe > 0 ? .6 : 1;
     }
     for (const [id, e] of this.labels) if (!seen.has(id)) { e.d.remove(); this.labels.delete(id); }
   }

@@ -12,7 +12,7 @@ import * as snd from './sound.js';
 import { hex } from './net.js';
 
 const q = new URLSearchParams(location.search), $ = i => document.getElementById(i), T = window.FW_TEST || null, OK = 'cnyfwMatchOk';
-const view = new View($('gl')), hud = new Hud(), secret = hex(16); let face = 0, s = null, frame = null, mig = null, mode = 'home', tipT = 0, fireT = 0, seq = 0, ready = false, skin = loadSkin(), agreed = false, alive = false, fresh = true, queue = []; try { agreed = localStorage.getItem(OK) === '1'; } catch { }
+const view = new View($('gl')), hud = new Hud(), secret = hex(16); let face = 0, s = null, frame = null, mig = null, mode = 'home', tipT = 0, fireT = 0, seq = 0, ready = false, skin = loadSkin(), agreed = false, alive = false, fresh = true, queue = [], rushed = false; try { agreed = localStorage.getItem(OK) === '1'; } catch { }
 const room = () => s?.room || null, meP = () => room()?.players.find(p => p.id === s.me), who = id => room()?.players.find(p => p.id === id) || room()?.result?.stats.find(p => p.id === id), nameOf = id => who(id)?.name || '玩家', mine = () => frame?.actors.find(a => a.id === s?.me), skinOf = id => frame?.actors.find(a => a.id === id)?.skin ?? 0;
 
 /* 首頁與等待室的展示角色 */
@@ -109,6 +109,8 @@ function event(e) {
   else if (e.t === 'spawn') { if (e.id === me) snd.play('spawn', .8); } else if (e.t === 'pick') { snd.play('gift', e.id === me ? 1 : v * .4); if (e.id === me) { hud.say(BUFF[e.buff]?.[1] || '撿到紅包！'); navigator.vibrate?.(30); } }
 }
 
+/** 進入最後 30 秒：提示一次加音效。太晚才加入、或剛從背景回來就不提示 */
+function rush(left) { const on = left <= GAME.rush; if (on && !rushed && left > GAME.rush - 3) { if ($('toast').classList.contains('on')) return; /* 等「新房主」之類的訊息收掉再說，免得疊在一起 */ hud.say(`最後 ${GAME.rush} 秒！`, '冷卻減半', true); snd.play('go'); } rushed = on || rushed && left < GAME.rush + 5; }
 let last = performance.now(), perfT = 0, sumMs = 0, nMs = 0;
 function loop(now) {
   requestAnimationFrame(loop); const ms = Math.max(0, now - last); last = now; if (document.hidden) return; const dt = Math.min(.05, ms / 1000); view.measure?.(ms); if (ms < 500) { sumMs += ms; nMs++; } if ((perfT += dt) > 1 && nMs) { perfT = 0; s?.reportPerf({ frameMs: sumMs / nMs }); sumMs = nMs = 0; }
@@ -118,7 +120,7 @@ function loop(now) {
   const R = r?.result, res = live && r.phase === 'result' && R, best = res ? R.winner < 0 ? s.me : R.mode === 'ffa' ? R.winner : a?.team === R.winner ? s.me : [...frame.actors].sort((p, q) => q.k - p.k).find(p => p.team === R.winner)?.id ?? s.me : s?.me;
   if (input.aim) { input.aimKeys(); if (!canAim()) input.aimEnd(false); } if (input.aim) view.aim(preview(input.aim));
   view.update(mig ? 0 : dt, frame, { me: best, skinOf, mode: !live ? 'menu' : res ? 'result' : a ? 'follow' : 'watch', mood: res ? b => R.winner < 0 ? null : (R.mode === 'ffa' ? b.id : b.team) === R.winner ? 'cheer' : 'sad' : null });
-  if (live && r.phase !== 'result' && f?.actors.length) { hud.update(f, s.me, nameOf); if (r.phase === 'countdown' && f.pre > 0 && hud.count('' + Math.ceil(f.pre))) snd.play('tick'); if (r.phase === 'play') snd.music(true, !mig && f.left <= 10); if (tipT > 0 && (tipT -= dt) <= 0) hud.tip(); }
+  if (live && r.phase !== 'result' && f?.actors.length) { hud.update(f, s.me, nameOf); if (r.phase === 'countdown' && f.pre > 0 && hud.count('' + Math.ceil(f.pre))) snd.play('tick'); if (r.phase === 'play') { snd.music(true, !mig && f.left <= 10); if (!mig) rush(f.left); } if (tipT > 0 && (tipT -= dt) <= 0) hud.tip(); }
   if (mode === 'result' && (fireT -= dt) <= 0) { fireT = 1.4; snd.play('firework', .4); }
   device.step(dt, !live && !input.on && $('busy').hidden && ['home', 'solo', 'lobby'].includes(mode)); snd.sky(view); hud.names(view, live ? frame.phase === 'countdown' ? frame.actors.filter(a => a.id !== s.me) : frame.actors : [], s?.me, nameOf); view.render();
 }

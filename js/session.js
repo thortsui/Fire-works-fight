@@ -5,7 +5,7 @@
 // - epoch 是「第幾任房主」。交棒就加一；兩個房主碰到時，epoch 大的留下（一樣大就看 id 小的），另一個變成一般玩家。
 // - 快照就是完整狀態，每個人手上都有；人選照房主廣播的效能分數排，所以大家算出來一樣。
 // - 房號只是別名，新房主在背景接手；權杖由房間密碼 sid 算出，同房的人才能接手。
-import { VERSION, GAME, NET, BOT, AUTO, MATCH, SKINS, ROCKET, BOX, HUMAN, colorOf, groundY } from './config.js';
+import { VERSION, GAME, NET, BOT, AUTO, MATCH, SKINS, ROCKET, BOX, HUMAN, colorOf, groundY, coolRate } from './config.js';
 import { Sim, DT, pack, unpack, packInput, unpackInput, advance, walk, isFree, rateOf, wrap, spawnYaw } from './sim.js';
 import { botThink } from './bot.js';
 import { NetError, WHY, Bucket, Timeline, peerTransport, offlineTransport, wait, hex, newCode, okCode, okAddr, parse, b64, unb64, hash } from './net.js';
@@ -419,8 +419,8 @@ export class Session {
     }
     if (s.phase !== 'play') late = s.phase === 'countdown' ? late : 0; const go = s.phase === 'play' ? late : 0, less = v => Math.max(0, v - Math.max(0, go));
     out.pre = Math.max(0, s.pre - (s.phase === 'countdown' ? late : 0)); out.left = Math.max(0, Math.min(GAME.time, s.left - go)); out.score = [...s.score]; out.winner = s.winner; out.events = this.evs; this.evs = [];
-    for (const a of s.actors) { const p = pos.get(a.id) || a, P = this.p(a.id); out.actors.push({ id: a.id, x: p.x, y: groundY(p.x, p.z), z: p.z, yaw: p.yaw, vx: a.vx, vz: a.vz, act: a.act, actT: Math.max(0, a.actT + go * rateOf(a)), buff: a.buff || null, buffT: less(a.buffT), safe: less(a.safe), team: a.team, color: colorOf(a), skin: P ? P.skin : 0, k: a.k, d: a.d, cd: a.cd.map(less), cdMax: CD }); }
-    const o = out.actors.find(a => a.id === this.me), me = w.actors.find(a => a.id === this.me); if (o && me) { if (!this.isHost) this.predict(o, me, w.boxes, dt); else if ((me.act === 'idle' || me.act === 'run') && !this.hold && s.phase !== 'end') o.yaw = this.in.yaw; }
+    for (const a of s.actors) { const p = pos.get(a.id) || a, P = this.p(a.id); out.actors.push({ id: a.id, x: p.x, y: groundY(p.x, p.z), z: p.z, yaw: p.yaw, vx: a.vx, vz: a.vz, act: a.act, actT: Math.max(0, a.actT + go * rateOf(a)), buff: a.buff || null, buffT: less(a.buffT), safe: less(a.safe), team: a.team, color: colorOf(a), skin: P ? P.skin : 0, k: a.k, d: a.d, cd: a.cd.map(less), cdMax: cdMax(s.left) }); }
+    const o = out.actors.find(a => a.id === this.me), me = w.actors.find(a => a.id === this.me); if (o && me) { if (!this.isHost) { this.predict(o, me, w.boxes, dt); o.cdMax = cdMax(w.left); } else if ((me.act === 'idle' || me.act === 'run') && !this.hold && s.phase !== 'end') o.yaw = this.in.yaw; }
     for (const q of s.rockets) { const f = go > 0 ? advance(q, go) : q; out.rockets.push({ id: q.id, owner: q.owner, x: f.x, y: q.y, z: f.z, yaw: q.yaw, big: q.big, fast: q.fast, color: colorOf(q) }); }
     for (const b of w.boxes) out.boxes.push({ id: b.id, owner: b.owner, x: b.x, z: b.z, yaw: b.yaw, hx: b.hx, hz: b.hz, color: colorOf(b) });
     for (const g of s.gifts) out.gifts.push({ id: g.id, x: g.x, z: g.z, t: Math.max(0, g.t + go) }); return out;
@@ -434,7 +434,8 @@ export class Session {
   }
 }
 Object.assign(Session.prototype, Matching);
-const CD = [ROCKET.cool, BOX.cool];
+/** 冷卻總秒數；要用同一份狀態的剩餘時間算，冷卻圈在減半的瞬間才不會跳 */
+const cdMax = left => [ROCKET.cool, BOX.cool].map(c => c * coolRate(left));
 /** 兩點之間插值；差太遠是復活換位置，直接用新的 */
 const mixPos = (p, q, k) => Math.hypot(p.x - q.x, p.z - q.z) > 3 ? q : { x: p.x + (q.x - p.x) * k, z: p.z + (q.z - p.z) * k, yaw: wrap(p.yaw + wrap(q.yaw - p.yaw) * Math.min(1, k)) };
 const slim = e => { const o = {}; for (const k in e) o[k] = typeof e[k] === 'number' ? Math.round(e[k] * 1000) / 1000 : e[k]; return o; };
