@@ -88,7 +88,7 @@ function seeking() { mode = 'match'; snd.music(true); still(); view.shift(0, 0);
 function waiting() { if (mode !== 'match' || !s) return; const r = room(), n = r ? r.players.filter(p => p.on).length : 0; ui.match(r, s.me, s.isHost, s.since ? Date.now() - s.since : 0); guide.status(r?.count > 0 ? `${r.count} 秒後開始` : r ? `目前 ${n}／${MATCH.need} 人` : '正在找人'); }
 setInterval(waiting, 500);
 function soloScreen() { home(); mode = 'solo'; document.body.dataset.at = 'solo'; ui.screen('solo'); ui.solo(); }
-function intro() { const p = meP(), t = room().mode === 'team'; if (p) hud.tip(t ? `你是${TEAM_NAMES[p.team]}` : '自由對戰', t ? `全隊炸倒最多人就贏，${GAME.time / 60} 分鐘` : `每個人都是敵人，炸倒最多人就贏，${GAME.time / 60} 分鐘`); $('role').style.setProperty('--c', p ? t ? TEAM_COLORS[p.team] : FFA_COLORS[p.ci % FFA_COLORS.length] : ''); tipT = 3.6; }
+function intro() { const p = meP(), t = room().mode === 'team'; if (p) hud.tip(t ? `你是${TEAM_NAMES[p.team]}` : '自由對戰', t ? `全隊炸倒最多人就贏，${GAME.time}\u00a0秒` : `每個人都是敵人，炸倒最多人就贏，${GAME.time}\u00a0秒`); $('role').style.setProperty('--c', p ? t ? TEAM_COLORS[p.team] : FFA_COLORS[p.ci % FFA_COLORS.length] : ''); tipT = 3.6; }
 function phase(p) {
   if (p !== 'lobby') guide.hide(); if (p === 'lobby') frame = menu; if (p === 'lobby' || p === 'countdown') view.fx?.clear?.();
   if (p === 'lobby' && s.mt) seeking();
@@ -104,7 +104,7 @@ function refresh() { const r = room(); if (!r) return; if (s.mt && r.phase === '
 const vol = e => { const a = mine() || { x: 0, z: 0 }, o = e.x === undefined ? frame?.actors.find(b => b.id === e.id) || a : e; return 1 / (1 + Math.hypot(o.x - a.x, o.z - a.z) * .08); };
 function event(e) {
   const me = s.me, v = vol(e), tag = id => ({ name: nameOf(id), color: frame?.actors.find(a => a.id === id)?.color || '#fff' });
-  if (e.t === 'boom') snd.play('boom', Math.min(1, v * (e.r > 3 ? 1.3 : 1))); else if (e.t === 'fire') snd.play('rocket', v * .9); else if (e.t === 'boxput') snd.play('put', v); else if (e.t === 'boxbreak') snd.play('crack', v);
+  if (e.t === 'boom') snd.play(e.r > 3 ? 'big' : 'boom', Math.min(1, v * (e.r > 3 ? 1.3 : 1.1))); else if (e.t === 'fire') snd.play('rocket', v * .9); else if (e.t === 'boxput') snd.play('put', v); else if (e.t === 'boxbreak') snd.play('crack', v);
   else if (e.t === 'hit') { hud.kill(tag(e.by), tag(e.id), e.by === me || e.id === me); if (e.id === me) { hud.flash(); hud.say('被炸倒了！', `${nameOf(e.by)} 炸到你`); snd.play('knock'); navigator.vibrate?.(90); } else if (e.by === me) { hud.say('炸倒了！', nameOf(e.id)); snd.play('hit', .8); } }
   else if (e.t === 'spawn') { if (e.id === me) snd.play('spawn', .8); } else if (e.t === 'pick') { snd.play('gift', e.id === me ? 1 : v * .4); if (e.id === me) { hud.say(BUFF[e.buff]?.[1] || '撿到紅包！'); navigator.vibrate?.(30); } }
 }
@@ -120,7 +120,7 @@ function loop(now) {
   view.update(mig ? 0 : dt, frame, { me: best, skinOf, mode: !live ? 'menu' : res ? 'result' : a ? 'follow' : 'watch', mood: res ? b => R.winner < 0 ? null : (R.mode === 'ffa' ? b.id : b.team) === R.winner ? 'cheer' : 'sad' : null });
   if (live && r.phase !== 'result' && f?.actors.length) { hud.update(f, s.me, nameOf); if (r.phase === 'countdown' && f.pre > 0 && hud.count('' + Math.ceil(f.pre))) snd.play('tick'); if (r.phase === 'play') snd.music(true, !mig && f.left <= 10); if (tipT > 0 && (tipT -= dt) <= 0) hud.tip(); }
   if (mode === 'result' && (fireT -= dt) <= 0) { fireT = 1.4; snd.play('firework', .4); }
-  device.step(dt, !live && !input.on && $('busy').hidden && ['home', 'solo', 'lobby'].includes(mode)); snd.sky(view); hud.names(view, live ? frame.actors : [], s?.me, nameOf); view.render();
+  device.step(dt, !live && !input.on && $('busy').hidden && ['home', 'solo', 'lobby'].includes(mode)); snd.sky(view); hud.names(view, live ? frame.phase === 'countdown' ? frame.actors.filter(a => a.id !== s.me) : frame.actors : [], s?.me, nameOf); view.render();
 }
 document.addEventListener('pointerdown', () => snd.unlock(), { passive: true });
 (async () => {

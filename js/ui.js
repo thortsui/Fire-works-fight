@@ -56,7 +56,7 @@ export class Ui {
   solo() {
     const o = this.so; o.bots = Math.max(1, Math.min(GAME.maxPlayers - 1, o.bots)); const all = o.bots + 1, team = o.mode === 'team'; this.showMode('smodes', o.mode); $('steams').hidden = $('steamh').hidden = !team;
     for (const b of $('steams').children) { const v = b.dataset.t === (o.team === null ? '' : '' + o.team); b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); } $('snum').textContent = o.bots; $('sminus').disabled = o.bots <= 1; $('splus').disabled = all >= GAME.maxPlayers; this.advice('sdev', all);
-    const a = Math.ceil(all / 2), b = all - a; $('stip').textContent = team ? `${a} 對 ${b}，${GAME.time / 60} 分鐘內全隊炸倒最多人的贏。` : `${all} 個人互打，${GAME.time / 60} 分鐘內炸倒最多人的贏。`;
+    const a = Math.ceil(all / 2), b = all - a; $('stip').textContent = team ? `${a} 對 ${b}，${GAME.time} 秒內全隊炸倒最多人的贏。` : `${all} 個人互打，${GAME.time} 秒內炸倒最多人的贏。`;
   }
   err(t) { $('herr').textContent = t || ''; }
   busy(t, p, cancel) { $('busy').hidden = !t; if (t) { $('btext').textContent = t; $('bcancel').hidden = !cancel; const b = $('bbar'); b.parentNode.hidden = p == null; if (p != null) b.style.transform = `scaleX(${p})`; } }

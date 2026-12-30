@@ -1,6 +1,6 @@
 // 遊戲規則：純邏輯，不碰 DOM、three.js、時間與網路。只在房主執行；訪客只用 walk() 預測自己。
 // state 是單純的物件，dump() 可以轉 JSON，pack()/unpack() 是網路用的精簡格式；兩種都能接續（換房主）。
-import { ARENA, GAME, HUMAN, ROCKET, BOX, GIFT, BUFFS, colorOf, groundY } from './config.js';
+import { ARENA, GAME, HUMAN, ROCKET, BOX, GIFT, BUFFS, giftEvery, giftMax, colorOf, groundY } from './config.js';
 
 export const DT = 1 / GAME.tick;
 export const ACTS = ['idle', 'run', 'windup', 'fire', 'place', 'dead'];
@@ -85,7 +85,7 @@ export const spawnYaw = a => a.team < 0 ? Math.atan2(-a.x, -a.z) : a.team === 0 
 export class Sim {
   /** players：[{id, team:0|1|-1, ci}]；mode：'team'｜'ffa' */
   static create(players, { mode = 'team', seed = 1, round = 0 } = {}) {
-    const st = { round: round & 255, t: 0, phase: 'countdown', pre: GAME.countdown, left: GAME.time, mode, seed: seed >>> 0, next: 1, winner: null, score: [0, 0], giftT: GIFT.every, actors: [], rockets: [], boxes: [], wrecks: [], gifts: [] }, S = new Sim(st);
+    const st = { round: round & 255, t: 0, phase: 'countdown', pre: GAME.countdown, left: GAME.time, mode, seed: seed >>> 0, next: 1, winner: null, score: [0, 0], giftT: giftEvery(players.length), actors: [], rockets: [], boxes: [], wrecks: [], gifts: [] }, S = new Sim(st);
     for (const p of players) S.add(p, true); return S;
   }
   constructor(st) { this.s = st; this.events = []; }
@@ -177,9 +177,9 @@ export class Sim {
   }
   down(a, q) { const o = this.actor(q.owner); a.act = 'dead'; a.actT = a.vx = a.vz = a.safe = 0; a.buff = a.load = ''; a.buffT = 0; a.d++; if (o) o.k++; if (q.team >= 0) this.s.score[q.team]++; this.emit('hit', { id: a.id, by: q.owner }); }
 
-  /** 紅包：每幾秒掉一個，掉在比較少的那一岸；落地後第一個碰到的人得到隨機強化，蓋掉舊的 */
+  /** 紅包：照現在場上的人數隔幾秒掉一個（有人進來，等待中的這一個也跟著提早；有人離開，從下一個開始變慢），掉在比較少的那一岸；落地後第一個碰到的人得到隨機強化，蓋掉舊的 */
   gifts(dt) {
-    const s = this.s; for (const g of s.gifts) g.t = min(60, g.t + dt); if ((s.giftT -= dt) <= 1e-6) { s.giftT += GIFT.every; if (s.gifts.length < GIFT.max) this.dropGift(); }
+    const s = this.s, n = s.actors.length, every = giftEvery(n); for (const g of s.gifts) g.t = min(60, g.t + dt); if (s.giftT <= GIFT.per) s.giftT = min(s.giftT, every); if ((s.giftT -= dt) <= 1e-6) { s.giftT += every; if (s.gifts.length < giftMax(n)) this.dropGift(); }
     s.gifts = s.gifts.filter(g => { if (g.t < GIFT.fall) return true; let b = null, m = GIFT.r + HUMAN.r; for (const a of s.actors) if (a.act !== 'dead') { const d = hyp(a.x - g.x, a.z - g.z); if (d <= m) { m = d; b = a; } } if (!b) return true; this.give(b, BUFFS[min(BUFFS.length - 1, this.rnd() * BUFFS.length | 0)]); return false; });
   }
   dropGift() {

@@ -2,7 +2,7 @@
 // 所有可調的數值都在這裡。距離公尺、時間秒（NET、MATCH 是毫秒）。
 // 【定】＝使用者決定，不可自行更改；其餘是建議值，可以調。規則說明見 docs/遊戲規格.md
 
-export const VERSION = '1';            // 連線版本：協定或規則改了就加一，兩邊不同會請玩家重新整理
+export const VERSION = '2';            // 連線版本：協定或規則改了就加一，兩邊不同會請玩家重新整理
 
 /** 場地：河沿 x 軸，紅隊在 z<0，藍隊在 z>0。角色中心可走 |x|≤hx、|z|≤hz；|z|<river 是河，|x|≤bridge 是橋。
  *  blocks 是地圖上原本的箱子（打不壞）：x,z 是中心，hx,hz 是半寬，h 是高度。兩岸對稱，橋頭前後（|x|<4、|z|<9）淨空 */
@@ -33,7 +33,7 @@ export const colorOf = p => p && (p.team === 0 || p.team === 1) ? TEAM_COLORS[p.
 
 export const GAME = {
   tick: 30,          // 房主模擬頻率
-  time: 180,         // 【定】一局 3 分鐘
+  time: 100,         // 【定】一局 100 秒
   countdown: 3,
   minPlayers: 2,
   maxPlayers: 20,    // 【定】含 NPC
@@ -55,9 +55,12 @@ export const BOX = {
   cool: 5,           // 【定】
   dist: 1.8, hx: .75, hz: .45, h: 1.3, act: .3,   // 放在前方多遠、半寬（面向放的人那面比較寬）、半厚、高度、放的動作幾秒
 };
+/** n 個人時每 10 秒掉幾個紅包、隔幾秒掉一個、場上最多留幾個 */
+export const giftRate = n => GIFT.base + Math.floor(n / GIFT.each), giftEvery = n => GIFT.per / giftRate(n), giftMax = n => giftRate(n) * GIFT.stay;
 export const BUFFS = ['big', 'fast', 'triple'];
 export const GIFT = {
-  every: 5, max: 6,  // 每幾秒掉一個、場上最多幾個
+  per: 10, base: 2, each: 5,   // 【定】每 10 秒掉 2 個，場上每多 5 個人（含電腦玩家）再多 1 個；平均分散，不會一次全掉
+  stay: 3,           // 場上最多留幾倍：上限＝每 10 秒掉的數量 × 3（10 個人 12 個、20 個人 18 個）
   fall: 1.2, r: .6,  // 落地要幾秒（落地前撿不到）；紅包半徑，加上角色半徑是觸碰距離
   time: 10,          // 【定】強化幾秒
   big: 2, fast: 2, gap: 1.2,   // 【定】兩倍；並排三顆的間隔
